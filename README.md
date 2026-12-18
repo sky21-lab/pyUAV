@@ -4,7 +4,11 @@ pyUAV is a Python dashboard for modeling, controlling, and simulating fixed-wing
 
 Open [the operator dashboard](http://127.0.0.1:8050) on this computer. The local Flask server binds only to loopback. Simulations run locally and no hardware is connected.
 
-[Watch the waypoint navigation demo (MP4)](video/WPNvideoTrim.mp4)
+
+
+https://github.com/user-attachments/assets/7b2fd1b7-0ae6-4ec2-bfd1-bcbec0b761f6
+
+
 
 ## Start or restart
 
