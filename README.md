@@ -1,5 +1,7 @@
 ﻿# pyUAV flight lab
 
+pyUAV is a Python dashboard for modeling, controlling, and simulating fixed-wing UAVs.
+
 Open [the operator dashboard](http://127.0.0.1:8050) on this computer. The local Flask server binds only to loopback. Simulations run locally and no hardware is connected.
 
 ## Start or restart
