@@ -160,7 +160,7 @@ class Node:
 def design(a, t, effort=1.0):
     # North/east are cyclic position states. Keep down, attitude and body states.
     sys = linearize(a, t)
-    A, B = sys.A[2:, 2:], sys.B[2:, :4]
+    A, B = sys.A[2:, 2:], sys.B[2:, :4]  # pyright: ignore[reportAttributeAccessIssue, reportCallIssue, reportArgumentType]
     Q = np.diag([0.035, 3.0, 5.0, 2.0, 0.18, 0.4, 0.15, 0.15, 0.22, 0.15])
     R = np.diag([10.0, 14.0, 8.0, 12.0]) * effort
     K, _, poles = ct.lqr(A, B, Q, R, method="scipy")

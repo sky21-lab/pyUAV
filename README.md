@@ -10,16 +10,28 @@ https://github.com/user-attachments/assets/7b2fd1b7-0ae6-4ec2-bfd1-bcbec0b761f6
 
 
 
-## Start or restart
+## Start with uv
 
-A Python 3.12 environment is installed in `.venv`. When the server is stopped, run the following in PowerShell.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and run these commands from the repository root. The project selects Python 3.12 through `.python-version`. uv creates `.venv` and installs the versions recorded in `uv.lock`.
 
 ```powershell
-Set-Location 'C:\Users\SAIKALYAN YELIKE\Projects\MATLAB\pyUAV'
-.\.venv\Scripts\python.exe app.py
+uv sync --locked
+uv run --locked python app.py
 ```
 
-Leave this terminal running while using the dashboard. Ctrl+C stops a foreground server. To stop the background instance started during setup, run `.\Stop-Dashboard.ps1`. The script checks the process location and arguments first. To create a fresh environment on another machine with uv, run `uv venv --python 3.12 .venv` and `uv pip install --python .venv\Scripts\python.exe -r requirements-dev.txt`. For runtime only, use `requirements.txt`.
+Leave the terminal running while using the [dashboard](http://127.0.0.1:8050). Press Ctrl+C to stop the server. On Windows, `.\Stop-Dashboard.ps1` can stop a background instance after checking its process location and arguments.
+
+The default sync includes the development tools. For the dashboard alone, use `uv run --locked --no-dev python app.py`. Manage dependencies in `pyproject.toml` with `uv add`, `uv add --dev` or `uv add --group notebook`. Commit the updated `uv.lock` with any dependency changes.
+
+## Jupyter flight lab
+
+Open [pyUAV.ipynb](pyUAV.ipynb) to solve trim, inspect the linear model, design a gain-scheduled LQR controller and plot nonlinear flight responses. The notebook runs independently of the dashboard.
+
+```powershell
+uv run --locked --group notebook jupyter lab pyUAV.ipynb
+```
+
+In VS Code, run `uv sync --locked --group notebook`, open the notebook and select the project's `.venv` Python kernel. Choose **Run All** to reproduce the plots. Change the scenario cell and rerun from there to compare settings. Include `--group notebook` on subsequent syncs to keep the notebook tools installed.
 
 ## First run
 
@@ -155,13 +167,13 @@ To provide custom navigation, pass a callable as `run(..., navigator=provider)`.
 Run the following from the project directory.
 
 ```powershell
-.\.venv\Scripts\python.exe -m pytest -q
-.\.venv\Scripts\python.exe -m tests.browser_smoke
-.\.venv\Scripts\python.exe -m tests.browser_points
-.\.venv\Scripts\python.exe -m tests.browser_fusion
-.\.venv\Scripts\python.exe -m tests.browser_map
-.\.venv\Scripts\python.exe -m tests.browser_designer
-.\.venv\Scripts\python.exe -m tests.compare_matlab
+uv run --locked python -m pytest -q
+uv run --locked python -m tests.browser_smoke
+uv run --locked python -m tests.browser_points
+uv run --locked python -m tests.browser_fusion
+uv run --locked python -m tests.browser_map
+uv run --locked python -m tests.browser_designer
+uv run --locked python -m tests.compare_matlab
 ```
 
 The browser tests require the local server and Microsoft Edge. They save dashboard, operating point, fusion and map screenshots. The optional MATLAB check requires MATLAB with Control System Toolbox and the sibling UAV folder. It calls the original functions directly from a temporary directory, with no project startup or Simulink model saves.
