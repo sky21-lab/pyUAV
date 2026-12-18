@@ -80,6 +80,28 @@ section.panel{margin-top:14px}
 .pointControls input,.pointControls select{width:114px;font-size:14px;color:var(--ink);height:37px}
 .pointControls .tools{margin-left:auto}
 .pointControls button{height:37px}
+#knobs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px;margin:14px 0}
+.tuner .line,.knob{display:flex;align-items:center}
+.knob{gap:8px;margin-top:5px}
+#knobs label,.tuner p{color:var(--muted);font-size:13px}
+#flightTargets{border-left:2px solid var(--accent);padding-left:10px;margin:12px 0}
+#flight-knobs{display:grid;gap:7px}
+#flight-knobs label,#flightTargets p{font-size:12px;color:var(--muted)}
+#flightTargets .knob{margin-top:1px}
+#flightTargets input[type=number]{padding:4px;width:68px;font-size:13px}
+#pidControls{margin:12px 0;font-size:12px}
+#pidControls button{font-size:11px;padding:4px 8px}
+#pidGrid{display:grid;grid-template-columns:58px repeat(3,minmax(0,1fr));gap:5px;align-items:center;margin-top:8px;color:var(--muted)}
+#pidGrid input{padding:5px 2px;text-align:center;font:12px Consolas,monospace;appearance:textfield;color:var(--ink)}
+#pidGrid input::-webkit-inner-spin-button{appearance:none}
+#pidGrid input:invalid{border-color:var(--warn)}
+#pidNote{font-size:12px}
+#usePID{margin-top:10px}
+.knob input[type=range]{accent-color:var(--accent);flex:1;width:100%;cursor:pointer}
+.knob input[type=number]{width:74px;padding:6px;text-align:right;font:14px Consolas,monospace}
+.knob input:invalid{border-color:var(--warn)}
+.tuner .tools,#tuneResults{margin-top:14px}
+.tuner canvas{cursor:default}
 .pointReturn{font-size:13px;color:var(--muted);margin:12px 0}
 tr.selected{background:#123338;color:var(--accent)}
 @media(max-width:1180px){.pointControls .tools{margin-left:0}}

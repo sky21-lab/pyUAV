@@ -25,7 +25,7 @@ The default sync includes the development tools. For the dashboard alone, use `u
 
 ## Jupyter flight lab
 
-Open [pyUAV.ipynb](pyUAV.ipynb) to solve trim, inspect the linear model, design a gain-scheduled LQR controller and plot nonlinear flight responses. The notebook runs independently of the dashboard.
+Open [pyUAV.ipynb](pyUAV.ipynb) to solve trim, inspect the linear model, compare LQR, PID, LQG and H∞ controllers and plot nonlinear flight responses. The notebook runs independently of the dashboard.
 
 ```powershell
 uv run --locked --group notebook jupyter lab pyUAV.ipynb
@@ -33,11 +33,25 @@ uv run --locked --group notebook jupyter lab pyUAV.ipynb
 
 In VS Code, run `uv sync --locked --group notebook`, open the notebook and select the project's `.venv` Python kernel. Choose **Run All** to reproduce the plots. Change the scenario cell and rerun from there to compare settings. Include `--group notebook` on subsequent syncs to keep the notebook tools installed.
 
+## Choose a flight controller
+
+Open **Scenario → Flight commands → Control**. Choose a mode, set the command changes and rate limits, then click **Run scenario**. The **Gain schedule** tab shows the active gains and response tests. See [controller design and measured tradeoffs](CONTROL_DESIGN.md) for the equations, references and a reproducible gust comparison.
+
+| Flight mode | Controls and behavior |
+|---|---|
+| Scheduled LQR | Uses the default gain schedule and adjustable control cost. |
+| Optimized LQR | Adjusts LQR costs for the selected channel and four response limits before flight. |
+| Manual PID | Uses editable Kp, Ki and Kd values for airspeed, altitude, heading, pitch and roll. |
+| Optimized PID | Starts with the entered PID values and tunes the selected channel and its inner loop. Use **Copy to Manual PID** on the Gain schedule tab to reuse the result. |
+| LQG | Combines discrete LQR with a Kalman observer. **Measurement noise ×** adjusts the assumed noise. |
+| Robust H∞ | Adjusts the local wind attenuation bound with **H∞ margin ×**. |
+| Open loop | Holds the original trim commands except for an optional elevator pulse. Unavailable for waypoint missions. |
+
 ## First run
 
 1. **Replay** opens the completed Climb and turn scenario. Drag the slider or click a plot to inspect a time. Press Play to animate from that point. The native sample interval is 10 ms and displayed telemetry is sampled every 50 ms.
 2. Select **Level trim** and run to check open-loop drift. A zero turn radius requests straight flight. Positive radius requests a right turn and negative radius requests a left turn. Climb rate is positive up. Airspeed and altitude are in m/s and m.
-3. Try **Speed transition**, **Climbing orbit**, **Crosswind gust** or **Elevator pulse**. Commands begin at the event time with slew rates of 1 m/s², 2 m/s and 8 degrees/s. The wind disturbance is a rectangular NED gust and the pulse lasts 0.5 s. A turn's yaw-rate reference is based on the initial trim speed. Changing speed during that turn changes the achieved radius.
+3. Try **Speed transition**, **Climbing orbit**, **Crosswind gust** or **Elevator pulse**. Commands begin at the event time. Change their ramp speeds in **Scenario → Setpoint rates**. The wind disturbance is a rectangular NED gust and the pulse lasts 0.5 s. A turn's yaw-rate reference is based on the initial trim speed. Changing speed during that turn changes the achieved radius.
 4. **Airframe** exposes mass, inertia in kg·m², density, geometry, propulsion, deflection limits and aerodynamic coefficients. Select the thrust convention before running. A change applies on the next run. Infeasible conditions produce an error and retain the prior results.
 5. Inspect the **Trim**, **Linear models**, **Gain schedule** and **Validation** tabs. Control cost scales the LQR input penalty. Increasing it generally reduces control effort. The trial cap applies to each trim study. Identical inputs reuse cached trim points. Validation uses the final ramped references and flags unfinished commands.
 6. **Export** offers SI telemetry CSV or a complete JSON run with settings, time history, checks, gains, matrices, offsets and trial scores. **Import** restores settings from a JSON run. Run again to recompute the results.
@@ -83,7 +97,7 @@ print(part.info)
 
 **Local grid** works offline. Choosing **OpenStreetMap · online** sends visible map tile requests to OpenStreetMap in the browser, which reveals the viewed area. The choice lasts for the page session. On a tile error the map switches to the offline grid. [Leaflet 1.9.4](https://leafletjs.com/) is served from `static/vendor/leaflet` with its license. Street map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Use the [tile service](https://operations.osmfoundation.org/policies/tiles/) for interactive viewing only. [Watch an example flight (MP4)](video/WPNvideo.mp4).
 
-`fixedwing/navigation.py` guides the scheduled LQR using simulated north and east position. The heading command follows the bearing to the next waypoint with a 10°/s slew limit. Speed and altitude commands stay constant. Capture occurs on entering the horizontal radius at a 100 Hz tick. The aircraft holds the last heading after the final capture. Short legs or sharp turns may prevent capture. This horizontal guidance model omits turn anticipation, obstacle checks, terrain and airspace data. The map uses a short-range approximation from the WGS84 radii of curvature at home. GPS is a diagnostic overlay for position, while GPS velocity still aids attitude estimation.
+`fixedwing/navigation.py` guides the selected controller using simulated north and east position. The heading command follows the bearing to the next waypoint with a configurable slew limit of 10°/s by default. Speed and altitude commands stay constant. Capture occurs on entering the horizontal radius at a 100 Hz tick. The aircraft holds the last heading after the final capture. Short legs or sharp turns may prevent capture. This horizontal guidance model omits turn anticipation, obstacle checks, terrain and airspace data. The map uses a short-range approximation from the WGS84 radii of curvature at home. GPS is a diagnostic overlay for position, while GPS velocity still aids attitude estimation.
 
 ```python
 from fixedwing.navigation import Mission
@@ -98,7 +112,7 @@ The optional top-level `mission` object for `POST /api/run` accepts `latitude`, 
 
 ## Check an operating point
 
-Use **Solve trim** to calculate only the initial condition using the sidebar airframe, initial trim fields and design settings. **Run scenario** still performs the whole scenario. The point tests ignore the scenario's command changes, winds and event time.
+Use **Solve trim** to calculate the initial condition using the sidebar airframe, trim fields and design settings. PID modes retain the starting gains. LQG and H∞ also build a local schedule. **Run scenario** performs the complete design and flight. The isolated point tests ignore the scenario's command changes, winds and event time.
 
 1. In **Trim**, inspect the state, derivatives and four commands. Use **Save point** to download a compact JSON file, or **Load point** to restore a point or an exported run. The point carries its own aircraft parameters. The sidebar remains independent.
 2. Select **Open loop** for a two-second drift check. This initializes all 12 states and holds the four saved commands. Duration is adjustable from 2 to 120 seconds. Leave the elevator pulse at zero for an undisturbed check.
@@ -108,7 +122,24 @@ Use **Solve trim** to calculate only the initial condition using the sidebar air
 
 **Load point** restores the numerical state and commands directly. It validates dimensions, limits, derivative residuals and any saved gain table against the restored model. An off-equilibrium state can be checked in open loop. Controller design requires a balanced point. Older JSON runs without per-node states load the initial trim only. Design a new schedule before running them closed loop. **Import** on a full run restores the sidebar settings. **Export** downloads the last simulation. The Linear models and Validation tabs also refer to the last simulation.
 
-The four endpoints under `/api/point/` are `trim`, `load`, `design` and `simulate`. Each accepts POST JSON. The compact `pyUAV.point.v1` file contains the aircraft, trim, design settings and node list. Pass it to `simulate` with `mode` set to `open` or `scheduled`, `duration` in seconds and `pulse` in degrees. The Python entry point is `fixedwing.operating.point_action(action, data)`. Tests on saved points reuse the commands and gains without an Optuna or Riccati solve.
+The endpoints under `/api/point/` are `trim`, `load`, `design`, `tune` and `simulate`. Each accepts POST JSON. The compact `pyUAV.point.v1` file contains aircraft, trim, design settings and controller data. Pass it to `simulate` with `mode` set to `open`, `scheduled`, `pid`, `lqg` or `hinf`, `duration` in seconds and `pulse` in degrees. The Python entry point is `fixedwing.operating.point_action(action, data)`. Saved PID and LQR gains are reused directly. LQG and H∞ rebuild and verify the design against the saved gains.
+
+## Tune the response
+
+1. Select **Optimized LQR** or **Optimized PID** under **Flight commands**, choose a channel and set four upper limits. **Run scenario** tunes at the starting trim and applies the resulting gains. You can also use **Gain schedule → Optimize gains** for an existing point. LQG and H∞ provide **Compare with LQR** at the selected point and retain their active designs.
+2. Read the results for two independent 12-second simulations with ideal feedback. Rise time spans 10% to 90% of a direct command step. Overshoot is the peak excess as a percentage of the requested change. Settling requires staying within 2% through the end of the run for at least 0.5 seconds. Disturbance rejection is the peak absolute error during a 0.5-second actuator pulse and its recovery.
+
+| Channel | Direct step | Disturbance | Peak error unit |
+|---|---|---|---|
+| Altitude | +1 m | +2° elevator | m |
+| Heading | +5° | +2° aileron | degrees |
+| Airspeed | +1 m/s, or −1 m/s at the upper end | +5 percentage points of throttle | m/s |
+
+3. Use **Save point** to keep the active controller. **Run commands with active gains** flies the selected point with the sidebar commands, rate limits, disturbances and sensors. Keep the final speed within the schedule for scheduled controllers. **Run scenario** starts a fresh flight from the sidebar, including the selected optimization. Use it for waypoint missions.
+
+In **Scenario → Setpoint rates**, adjust airspeed (`speed_rate`, default 1 m/s²), altitude (`height_rate`, 2 m/s) and heading (`heading_rate`, 8°/s). These rates apply to command changes on top of the trim climb and turn. Waypoints use `waypoint_rate` (10°/s). Zero disables the corresponding limiter. **Validation** reports unfinished ramps. The direct step tests bypass the ramps to isolate controller performance.
+
+[The optimizer](fixedwing/tuning.py) uses seeded differential evolution to scale three state costs and one actuator cost in the local LQR design. It checks the resulting schedule at every design speed for stable linear poles, then compares the full and reduced weight changes with the original schedule in the nonlinear plant at the selected point. It keeps the best combined score. Some targets may still fail, and optimizing one channel can affect others. Inspect **Review** flags and clipped ticks before comparing a full maneuver. Section 6 of [the notebook](pyUAV.ipynb) uses the same optimizer.
 
 ## Sensor feedback and attitude fusion
 
@@ -129,7 +160,7 @@ The four endpoints under `/api/point/` are `trim`, `load`, `design` and `simulat
 - The error-state extended Kalman filter estimates rotation errors, NED velocity errors and gyro bias using a nine-state covariance. It corrects the predicted body magnetic vector and compares integrated velocity with GPS. Changing sensor noise leaves the filter tuning fixed for stress tests.
 - The complementary filter compares integrated specific force with GPS velocity changes after gravity compensation. It corrects tilt during maneuvers and uses magnetic measurements for heading.
 
-In the two estimated modes the navigator and scheduled LQR receive estimated roll, pitch, yaw and bias-corrected body rates. Position, body velocity and wind still use the plant values. Air data is calculated from this feedback state. The plant integrates its own true state. The estimator has no access to the true angles. The simulation assumes a valid initial fix, aligned axes and known field. It omits receiver outages, transport latency, temperature effects and device protocols. Hardware calibration and flight validation are outside these tests.
+In the two estimated modes the navigator and feedback controller receive estimated roll, pitch, yaw and bias-corrected body rates. Position, body velocity and wind still use the plant values. Air data is calculated from this feedback state. The plant integrates its own true state. The estimator has no access to the true angles. The simulation assumes a valid initial fix, aligned axes and known field. It omits receiver outages, transport latency, temperature effects and device protocols. Hardware calibration and flight validation are outside these tests.
 
 The JSON `fusion` object gives sample counts, RMS and peak wrapped errors in degrees at 100 Hz. CSV and JSON replay rows are at 20 Hz. Angles use radians, rates and gyro biases rad/s, acceleration m/s², magnetic field µT, GPS position m, GPS velocity m/s and GPS age s.
 
@@ -170,6 +201,8 @@ Run the following from the project directory.
 uv run --locked python -m pytest -q
 uv run --locked python -m tests.browser_smoke
 uv run --locked python -m tests.browser_points
+uv run --locked python -m tests.browser_tuning
+uv run --locked python -m tests.compare_controllers
 uv run --locked python -m tests.browser_fusion
 uv run --locked python -m tests.browser_map
 uv run --locked python -m tests.browser_designer

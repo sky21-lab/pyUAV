@@ -220,13 +220,13 @@ def rhs(a, x, cmd, wind=CALM):
     )
 
 
-def step(a, x, cmd, wind=CALM, dt=0.01):
+def step(a, x, cmd, wind=CALM, dt=0.01, *, allow_contact=False):
     """RK4 with commands and wind held for one controller tick."""
     k1 = rhs(a, x, cmd, wind)
     k2 = rhs(a, x + dt * k1 / 2, cmd, wind)
     k3 = rhs(a, x + dt * k2 / 2, cmd, wind)
     k4 = rhs(a, x + dt * k3, cmd, wind)
     y = x + dt * (k1 + 2 * k2 + 2 * k3 + k4) / 6
-    if not np.isfinite(y).all() or np.linalg.norm(y[6:9]) > 120 or -y[2] <= 0:
+    if not np.isfinite(y).all() or np.linalg.norm(y[6:9]) > 120 or (not allow_contact and y[2] >= 0):
         raise ValueError("Run left the simulation envelope or reached ground level")
     return y

@@ -9,14 +9,20 @@ from flask import Flask, jsonify, request
 from fixedwing.navigation import Mission
 from fixedwing.operating import point_action
 from fixedwing.parts_api import parts
+from fixedwing.pid import PIDGains, PIDSchedule, parse_pid
 from fixedwing.sensors import SensorConfig
 from fixedwing.simulation import Aircraft, Scenario, run
+from fixedwing.tuning import Targets
 
 app = Flask(__name__)
 app.register_blueprint(parts)
 app.config["MAX_CONTENT_LENGTH"] = 65536
+RUNWAY = dict(mode="scheduled_pid", speed=20, altitude=30, speed_step=6, height_step=0, heading_step=0, height_rate=1.5)
 PRESETS = {
     "Climb and turn": {},
+    "Full flight": dict(RUNWAY, profile="full", duration=80),
+    "Takeoff": dict(RUNWAY, profile="takeoff", duration=40),
+    "Landing": dict(RUNWAY, profile="landing", speed_step=0, duration=40),
     "Level trim": {
         "speed_step": 0,
         "height_step": 0,
@@ -65,6 +71,8 @@ def config():
         aircraft=asdict(Aircraft()),
         sensors=asdict(SensorConfig()),
         mission=asdict(Mission()),
+        pid=asdict(PIDGains()),
+        pid_schedule=asdict(PIDSchedule.default()),
         presets=[
             {"name": name, "settings": asdict(Scenario(**values))}
             for name, values in PRESETS.items()
@@ -97,6 +105,8 @@ def simulate(action=None):
                     Scenario(**data.get("scenario", {})),
                     mission=Mission(**data["mission"]) if "mission" in data else None,
                     sensors=SensorConfig(**data.get("sensors", {})),
+                    targets=Targets(**data["targets"]) if "targets" in data else None,
+                    pid=parse_pid(data["pid"]) if "pid" in data else None,
                 )
             )
         return app.response_class(

@@ -8,6 +8,7 @@ from .model import loads, rotation
 
 G0 = 9.80665
 IMU_HZ = 100
+DT = 1.0 / IMU_HZ
 MAG_HZ = 50
 GPS_SIGMA = np.array([0.10, 0.10, 0.15])
 MAG_SIGMA = np.array([0.20, 0.20, 0.30])
@@ -155,11 +156,15 @@ class SensorSuite:
         self.gps_period = IMU_HZ // int(cfg.gps_hz)
         self.counts = {"imu": 0, "mag": 0, "gps": 0}
 
-    def sample(self, tick, a, x, held_command, wind):
+    def sample(self, tick, a, x, held_command, wind, *, ground_accel=None):
         R = rotation(*x[3:6])
         # Body acceleration sensed at the CG excludes gravity. The input is
         # the previous tick's command to avoid a measurement/control algebraic loop.
-        specific = loads(a, x, held_command, wind, R)[:3] / a.mass - a.gravity * R[2]
+        if ground_accel is None:
+            specific = loads(a, x, held_command, wind, R)[:3] / a.mass - a.gravity * R[2]
+        else:
+            # The runway constraint supplies the missing normal force.
+            specific = R.T @ np.array([ground_accel, 0, -a.gravity])
         accel, gyro = self.imu.sample(specific, x[9:])
         new_mag = tick % (IMU_HZ // MAG_HZ) == 0
         new_gps = tick % self.gps_period == 0

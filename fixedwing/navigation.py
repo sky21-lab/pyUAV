@@ -39,7 +39,7 @@ class WaypointNavigator:
     """Track ordered horizontal targets. Continue on the final commanded heading."""
 
     def __init__(self, mission, scenario):
-        if scenario.mode != "scheduled" or any(
+        if scenario.mode == "open" or any(
             (
                 scenario.climb,
                 scenario.radius,
@@ -49,7 +49,7 @@ class WaypointNavigator:
             )
         ):
             raise ValueError(
-                "Use scheduled level trim and zero command steps for waypoints"
+                "Use closed-loop level trim and zero command steps for waypoints"
             )
         self.mission = mission
         self.arrivals = []
@@ -67,7 +67,9 @@ class WaypointNavigator:
                 continue
             # Slew the shortest signed heading change through the existing LQR.
             error = (atan2(de, dn) - self.heading + pi) % (2 * pi) - pi
-            limit = radians(10) * (time - self.last)
+            limit = (
+                radians(s.waypoint_rate) * (time - self.last) if s.waypoint_rate else pi
+            )
             self.heading += min(limit, max(-limit, error))
             break
         self.last = time

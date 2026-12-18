@@ -157,20 +157,35 @@ class Node:
     poles: np.ndarray
 
 
-def design(a, t, effort=1.0):
-    # North/east are cyclic position states. Keep down, attitude and body states.
-    sys = linearize(a, t)
-    A, B = sys.A[2:, 2:], sys.B[2:, :4]  # pyright: ignore[reportAttributeAccessIssue, reportCallIssue, reportArgumentType]
-    Q = np.diag([0.035, 3.0, 5.0, 2.0, 0.18, 0.4, 0.15, 0.15, 0.22, 0.15])
-    R = np.diag([10.0, 14.0, 8.0, 12.0]) * effort
+def cost_matrices(effort, weights=None):
+    """Scale selected diagonal costs by state or actuator name."""
+    weights = weights or {}
+    q = [0.035, 3.0, 5.0, 2.0, 0.18, 0.4, 0.15, 0.15, 0.22, 0.15]
+    r = [10.0, 14.0, 8.0, 12.0]
+    Q = np.diag([v * weights.get(k, 1) for k, v in zip(STATES[2:], q)])
+    R = np.diag([v * weights.get(k, 1) for k, v in zip(INPUTS, r)]) * effort
+    return Q, R
+
+
+def lqr_gain(A, B, effort, weights=None):
+    Q, R = cost_matrices(effort, weights)
     K, _, poles = ct.lqr(A, B, Q, R, method="scipy")
     if np.max(poles.real) >= 0:
         raise ValueError("Unstable LQR design at a schedule node")
-    return Node(t, K, poles)
+    return K, poles
+
+
+def design(a, t, effort=1.0, weights=None):
+    # North/east are cyclic position states. Keep down, attitude and body states.
+    sys = linearize(a, t)
+    A, B = sys.A[2:, 2:], sys.B[2:, :4]  # pyright: ignore[reportAttributeAccessIssue, reportCallIssue, reportArgumentType]
+    return Node(t, *lqr_gain(A, B, effort, weights))
 
 
 class Feedback:
     """Apply a table of previously designed gains without solving for new ones."""
+
+    air_relative = True
 
     def __init__(self, a, nodes):
         self.a = a
@@ -200,10 +215,12 @@ class Feedback:
         err = x[2:] - ref[2:]
         err[3] = atan_wrap(err[3])
         va, alpha, beta = air(x, wind)
-        err[4:7] = (
-            va * np.array([cos(alpha) * cos(beta), sin(beta), sin(alpha) * cos(beta)])
-            - ref[6:9]
-        )
+        if self.air_relative:
+            err[4:7] = (
+                va
+                * np.array([cos(alpha) * cos(beta), sin(beta), sin(alpha) * cos(beta)])
+                - ref[6:9]
+            )
         ff = n.point.cmd + f * (m.point.cmd - n.point.cmd)
         raw = ff - self.gain(va) @ err
         return np.clip(raw, self.lo, self.hi), bool(
@@ -214,7 +231,7 @@ class Feedback:
 class Schedule(Feedback):
     """Design trim and LQR gains at the target, midpoint and neighboring speeds."""
 
-    def __init__(self, a, initial, target, effort=1.0, trials=24):
+    def __init__(self, a, initial, target, effort=1.0, trials=24, *, designer=design):
         grid = {
             initial.speed,
             target,
@@ -237,7 +254,7 @@ class Schedule(Feedback):
                 if v in (target, initial.speed):
                     raise
                 continue
-            nodes.append(design(a, t, effort))
+            nodes.append(designer(a, t, effort))
         super().__init__(a, nodes)
 
 

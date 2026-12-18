@@ -1,6 +1,8 @@
 ﻿import {configureMap,setupMission,readMission,showMap,updateMap,closeMap,resizeMap,camera} from './map.js'
 import {drawFusion,readSensors,setupSensors,feedbackName} from './fusion.js'
 import {chart,track,horizon} from './plots.js'
+import {tuner,wireTuner,drawTuning,targets,setupFlightTargets} from './tuning.js'
+import {pidMode,setupPID,readPID,setPID,pidTable} from './pid.js'
 const $ = id=>document.getElementById(id)
 const deg = 180/Math.PI
 const fmt = (v,k=3)=>Math.abs(v)<1e-12?'0':(Math.abs(v)<.001?v.toExponential(2):+v.toFixed(k))
@@ -14,21 +16,25 @@ let matrixKey='full',matrixLetter='A',nodeIndex=0,runTitle=''
 const labels = {
   speed:'Airspeed · m/s',altitude:'Altitude · m',climb:'Climb rate · m/s',radius:'Turn radius · m',
   speed_step:'Δ airspeed · m/s',height_step:'Δ altitude · m',heading_step:'Δ heading · °',
+  speed_rate:'Airspeed · m/s²',height_rate:'Altitude · m/s',heading_rate:'Heading · °/s',waypoint_rate:'Bearing · °/s',
+  lqg_noise:'Measurement noise ×',hinf_margin:'H∞ margin ×',
   event:'Start event · s',duration:'Duration · s',wind_n:'North · m/s',wind_e:'East · m/s',wind_d:'Down · m/s',
   gust_duration:'Gust length · s',elevator_pulse:'Elevator pulse · °',effort:'Control cost',trials:'Optuna trial cap',
   mass:'Mass · kg',gravity:'Gravity · m/s²',rho:'Air density · kg/m³',b:'Span · m',c:'Chord · m',
   S_wing:'Wing area · m²',S_prop:'Prop area · m²',k_motor:'Motor constant',surface_deg:'Max deflection · °'
 }
+const controllers = {scheduled:'Scheduled LQR',optimized:'Optimized LQR',pid:'Manual PID',optimized_pid:'Optimized PID',lqg:'LQG',hinf:'Robust H∞',open:'Open loop'}
 const groups = [
   ['Initial trim','speed altitude climb radius'],
-  ['Flight commands','mode speed_step height_step heading_step event duration'],
+  ['Flight commands','mode lqg_noise hinf_margin speed_step height_step heading_step event duration'],
+  ['Setpoint rates · 0 = unlimited','speed_rate height_rate heading_rate waypoint_rate'],
   ['Disturbances','wind_n wind_e wind_d gust_duration elevator_pulse'],
   ['Design settings','effort trials']
 ]
 function field(k,v){
   let el
   if(k==='mode'||k==='thrust_scale'){
-    const options=k==='mode'?[['scheduled','Scheduled LQR'],['open','Open loop']]:[[.5,'Simulink ×0.5'],[1,'MATLAB ×1']]
+    const options=k==='mode'?Object.entries(controllers):[[.5,'Simulink ×0.5'],[1,'MATLAB ×1']]
     el='<select id="'+k+'">'+options.map(([value,name])=>'<option value="'+value+'" '+(v==value?'selected':'')+'>'+name+'</option>').join('')+'</select>'
   }else el='<input id="'+k+'" type="number" step="any" required value="'+v+'">'
   return '<label class="field">'+(labels[k]||({mode:'Control',thrust_scale:'Thrust law'})[k]||k)+el+'</label>'
@@ -44,19 +50,37 @@ function setupAir(v){
       Object.keys(config.aircraft).filter(k=>k.startsWith('C_'+ax+'_')).join(' ')])],v)
 }
 function mode(){
+  const selected=$('mode').value
+  $('flightTargets').hidden=!['optimized','optimized_pid'].includes(selected)
+  $('pidControls').hidden=!pidMode(selected)
+  $('effort').closest('label').hidden=pidMode(selected)
+  $('lqg_noise').closest('label').hidden=selected!=='lqg'
+  $('hinf_margin').closest('label').hidden=selected!=='hinf'
+  $('advancedNote').hidden=!['lqg','hinf'].includes(selected)
+  $('advancedNote').textContent=selected==='lqg'?'0.1–10 × assumed measurement noise. Higher values trust model predictions more.':'1.05–5 × the local wind attenuation threshold. Lower values demand stronger rejection.'
+  $('pidNote').textContent=selected==='optimized_pid'?'Starting gains. A zero term stays off during optimization.':'Run scenario uses these gains directly.'
   for(const k of ['speed_step','height_step','heading_step']){
     $(k).disabled=$('mode').value==='open'
     if($(k).disabled) $(k).value=0
   }
 }
 let planning=false, routing=false, savedCamera=null
-function setupScenario(v,mission=null){
+function setupScenario(v,mission=null,savedTargets=null,pid=null){
   setupMission(mission)
   routing=!!mission
   planning=false
   build('settings',groups,v)
+  setupPID(config.pid,pid)
+  setupFlightTargets(savedTargets)
+  $('hinf_margin').closest('label').insertAdjacentHTML('afterend','<p id="advancedNote"></p>')
+  $('speed_rate').closest('details').open=true
   if(routing){
-    for(const k of ['mode','climb','radius','speed_step','heading_step','height_step'])$(k).closest('label').hidden=true
+    $('mode').querySelector('[value="open"]').remove()
+    for(const k of ['climb','radius','speed_step','heading_step','height_step','speed_rate','heading_rate','height_rate'])$(k).closest('label').hidden=true
+  }else $('waypoint_rate').closest('label').hidden=true
+  for(const key of ['speed_rate','height_rate','heading_rate','waypoint_rate']){
+    $(key).min=0
+    $(key).max=10000
   }
   $('mode').onchange=mode
   mode()
@@ -82,18 +106,20 @@ function stop(){
 }
 // The design workspace survives replay. Never read unsaved sidebar edits into a point test.
 let bench=null, seconds=2, pulse=0, checks={}, origin=''
+let tuning=null
 function asBench(r){
   const settings=r.scenario||r
   const p=r.trim
   if(!p||!r.aircraft)throw Error('Choose a point file or exported run JSON')
   const nodes=r.nodes||[]
   const legacy=!r.format&&nodes.length&&nodes.every(n=>!n.x)
-  return {format:r.format||'pyUAV.point.v1',aircraft:r.aircraft,
+  return {format:r.format||'pyUAV.point.v1',aircraft:r.aircraft,...(r.pid?{pid:r.pid}:{}),...(r.advanced?{advanced:r.advanced}:{}),
     trim:{...p,speed:p.speed??settings.speed,climb:p.climb??settings.climb,radius:p.radius??settings.radius},
     sensors:r.sensors||{...config.sensors,feedback:'ideal'},nodes:legacy?[]:nodes,effort:settings.effort,trials:settings.trials}
 }
 function selectBench(data,source){
   bench=asBench(data)
+  tuning=data.tuning||null
   setupSensors(bench.sensors)
   origin=source
   checks={}
@@ -137,34 +163,47 @@ async function pointAction(action,mode,file){
     if(action==='trim'){
       const {speed,altitude,climb,radius,effort,trials}=values({speed:0,altitude:0,climb:0,radius:0,effort:0,trials:0})
       payload={aircraft:values(config.aircraft),sensors:readSensors(),condition:{speed,altitude,climb,radius},effort,trials}
+      if(pidMode($('mode').value))payload.pid=readPID()
+      if(['lqg','hinf'].includes($('mode').value)){
+        const key=$('mode').value==='lqg'?'lqg_noise':'hinf_margin'
+        payload.advanced={mode:$('mode').value,scale:$(key).valueAsNumber}
+      }
     }else if(action==='load'){
       const raw=JSON.parse((await file.text()).replace(/^\uFEFF/,''))
       payload=asBench(raw)
       legacy=raw.nodes?.length&&!payload.nodes.length
     }else{
       payload=selectedRecord()
-      if(action==='simulate'){
+      if(action==='tune')payload.targets=targets()
+      if(action==='simulate'&&mode==='commands'){
+        if(routing)throw Error('Choose a flight command preset to run this point')
+        payload.scenario=values(config.presets[0].settings)
+      }else if(action==='simulate'){
         if(!readTestSettings())return
         Object.assign(payload,{mode,duration:seconds,pulse})
         if(mode==='open')payload.nodes=[]
       }
       if(action==='design')payload.nodes=[]
     }
-    message(({trim:'Solving trim…',design:'Designing gains…',load:'Checking point…',simulate:'Simulating point…'})[action])
+    message(({trim:'Solving trim…',design:'Designing gains…',tune:bench?.advanced?'Comparing nonlinear responses…':'Optimizing gains and checking nonlinear responses…',load:'Checking point…',simulate:'Simulating point…'})[action])
     const res=await fetch('/api/point/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     if(res.status===413)throw Error('Point file exceeds the supported schedule size')
     const data=await res.json()
     if(!res.ok)throw Error(data.error||'Point request failed')
-    if(action==='simulate'){
+    if(action==='simulate'&&mode==='commands'){
+      acceptResult(data,'Active gains · '+fmt(data.trim.speed)+' m/s')
+      active='Replay'
+    }else if(action==='simulate'){
       const name=mode==='open'?'Open loop':'Closed loop'
       acceptResult(data,name+' · '+fmt(data.trim.speed)+' m/s · '+seconds+' s')
       checks[mode]=pointMetrics()
       active='Replay'
     }else{
       const previous=checks.open
-      selectBench(data,({trim:'Solved trim',design:'Designed schedule',load:'Loaded file'})[action])
-      if(action==='design'&&previous)checks.open=previous
-      active=action==='design'?'Gain schedule':'Trim'
+      selectBench(data,({trim:'Solved trim',design:'Designed schedule',tune:data.advanced?'Comparison complete':'Tuning complete',load:'Loaded file'})[action])
+      const designed=action==='design'||action==='tune'
+      if(designed&&previous)checks.open=previous
+      active=designed?'Gain schedule':'Trim'
       message(legacy?'Older run loaded · design gains to enable feedback':origin+' · ready to test',!!legacy)
     }
     render()
@@ -202,8 +241,8 @@ function pointBar(where){
     '<label>Duration · s<input id="pointDuration" required type="number" step="0.05" min="2" max="120" value="'+seconds+'"></label>'+
     '<label>Elevator pulse · °<input id="pointPulse" required type="number" step="any" min="-10" max="10" value="'+pulse+'"></label>'+
     '<div class="tools"><button id="openTest" class="'+(where==='trim'?'primary':'')+'">▶ Open loop</button>'+
-    (nodes.length?'<button id="closedTest" class="'+(where==='gain'?'primary':'')+'">▶ Closed loop</button>':'<button id="designPoint" class="'+(where==='gain'?'primary':'')+'">Design schedule →</button>')+
-    '</div></div><p>'+fmt(-t.x[2])+' m altitude · '+fmt(t.climb)+' m/s climb · '+(t.radius?fmt(t.radius)+' m radius':'straight flight')+' · LQR cost '+fmt(bench.effort)+'</p>'+
+    (nodes.length||bench.pid?'<button id="closedTest" class="'+(where==='gain'?'primary':'')+'">▶ Closed loop</button>':'<button id="designPoint" class="'+(where==='gain'?'primary':'')+'">Design schedule →</button>')+
+    '</div></div><p>'+fmt(-t.x[2])+' m altitude · '+fmt(t.climb)+' m/s climb · '+(t.radius?fmt(t.radius)+' m radius':'straight flight')+(bench.pid?' · Cascaded PID':' · Control cost '+fmt(bench.effort))+'</p>'+
     '<p>Uses the stored aircraft and controls. A nonzero pulse starts at 0.5 s and lasts 0.5 s. The Sensors tab sets feedback for the next test.</p></section>'+
     '<div id="comparison">'+comparison()+'</div>'
 }
@@ -216,7 +255,7 @@ function wireBench(){
     if(readTestSettings())$('comparison').innerHTML=comparison()
   }
   $('openTest').onclick=()=>pointAction('simulate','open')
-  if($('closedTest'))$('closedTest').onclick=()=>pointAction('simulate','scheduled')
+  if($('closedTest'))$('closedTest').onclick=()=>pointAction('simulate',bench.pid?'pid':'scheduled')
   if($('designPoint'))$('designPoint').onclick=()=>pointAction('design')
   $('loadPoint').onclick=()=>$('pointFile').click()
   $('pointFile').onchange=e=>{
@@ -237,16 +276,24 @@ async function run(){
   busy(true)
   try{
     const payload={aircraft:values(config.aircraft),sensors:readSensors(),scenario:values(config.presets[0].settings)}
+    if(pidMode(payload.scenario.mode))payload.pid=readPID()
+    if(!$('flightTargets').hidden)payload.targets=targets('flight-')
     if(routing)payload.mission=readMission()
     const selected=config.presets[$('preset').selectedIndex]
     const modified=selected&&Object.keys(selected.settings).some(k=>payload.scenario[k]!==selected.settings[k])
     const title=selected?(modified?'Custom scenario':selected.name):'Imported settings'
-    message('Trimming and simulating…')
+    message(payload.targets?'Optimizing gains and simulating…':'Trimming and simulating…')
     const response=await fetch('/api/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})
     const data=await response.json()
     if(!response.ok) throw Error(data.error||'Run failed')
-    selectBench(data,'Scenario')
-    acceptResult(data,data.mission?'Waypoint navigation':title)
+    const controller=controllers[data.scenario.mode]
+    selectBench(data,controller)
+    acceptResult(data,controller+' · '+(data.mission?'Waypoint navigation':title))
+    if(data.tuning){
+      const {after,targets:limits}=data.tuning
+      const passed=Object.entries(after.metrics).filter(([k,v])=>v!==null&&v<=limits[k]).length
+      message($('message').textContent+' · '+passed+'/4 targets met · See Gain schedule',passed<4||$('message').classList.contains('warn'))
+    }
     if(data.mission){active='Map';index=0}
     render()
     if(data.mission){
@@ -356,14 +403,38 @@ function models(){
 }
 function schedule(){
   const nodes=bench.nodes
-  $('content').innerHTML=heading('Gain schedule','Airspeed interpolation · LQR')+pointBar('gain')
-  if(!nodes.length){$('content').innerHTML+='<p>Design the controller around this point to enable a closed-loop test.</p>';wireBench();return}
-  $('content').innerHTML+=panel('Design points',table(['Va · m/s','Throttle · %','Elevator · °','Max Re(λ) · 1/s','Trim norm'],nodes.map(n=>[n.speed,fmt(n.cmd[0]*100),fmt(n.cmd[1]*deg),fmt(n.pole,4),n.residual.toExponential(2)])))+
+  const advanced=bench.advanced
+  $('content').innerHTML=heading(bench.pid?'PID design':'Gain schedule',advanced?controllers[advanced.mode]:bench.pid?'Cascaded feedback':'Airspeed interpolation · LQR')+pointBar('gain')
+  const report=tuning?.speed===selectedPoint().speed?tuning:null
+  if(bench.pid)$('content').innerHTML+=pidTable(bench.pid,{panel,table,fmt})
+  if(advanced){
+    const lqg=advanced.mode==='lqg'
+    const rows=advanced.diagnostics.map(d=>[d.speed,fmt(d.control_radius,6),
+      ...(lqg?[fmt(d.observer_radius,6)]:[fmt(d.gamma,5),fmt(d.peak,5),fmt(d.residual)])])
+    $('content').innerHTML+=panel(lqg?'Kalman observer · noise × '+advanced.scale:'Wind attenuation · margin × '+advanced.scale,
+      table(['Speed · m/s','Regulator radius',...(lqg?['Observer radius']:['γ bound','Sweep peak','Riccati residual'])],rows)+
+      '<p>Discrete pole radii must be below one at each trim. '+(lqg?'The observer combines a 100 Hz model prediction with measurements from the selected feedback source.':'The bound applies to each frozen continuous model with ideal state feedback. The sweep samples the weighted wind response from DC through 1,000 rad/s.')+'</p>')
+  }
+  $('content').innerHTML+=tuner(report,!!(nodes.length||bench.pid)&&!routing,{table,badge,fmt},!!bench.pid,advanced)
+  if(nodes.length)$('content').innerHTML+=panel('Design points',table(['Va · m/s','Throttle · %','Elevator · °','Max Re(λ) · 1/s','Trim norm'],nodes.map(n=>[n.speed,fmt(n.cmd[0]*100),fmt(n.cmd[1]*deg),fmt(n.pole,4),n.residual.toExponential(2)])))+
 
     panel('Feedback gain K',matrix(['throttle','elevator','aileron','rudder'],'pd phi theta psi u v w p q r'.split(' '),nodes[nodeIndex].gain))+
     '<p>Command = trim − K × state error. Measured airspeed selects the gain. Outside the table, the nearest endpoint is held. The selected node sets the initial state, controls and reference.</p>'
   wireBench()
-  $('content').querySelectorAll(':scope > section.panel:not(.bench) tbody tr')[nodeIndex]?.classList.add('selected')
+  if(bench.pid)$('usePID').onclick=()=>{
+    $('mode').value='pid'
+    setPID(bench.pid)
+    mode()
+    document.querySelector('[data-page="scenario"]').click()
+    $('mode').closest('details').open=true
+    $('mode').scrollIntoView({block:'nearest'})
+    message('Active gains copied to Manual PID · Run scenario to apply')
+  }
+  wireTuner(pointAction)
+  drawTuning(report)
+  for(const section of $('content').querySelectorAll(':scope > section.panel:not(.bench,.tuner)')){
+    if(section.querySelector('th')?.textContent.includes('m/s'))section.querySelectorAll('tbody tr')[nodeIndex]?.classList.add('selected')
+  }
 }
 function validation(){
   const tests=result.tests
@@ -455,10 +526,13 @@ $('file').onchange=async e=>{
   try{
     const raw=JSON.parse(await e.target.files[0].text())
     if(raw.format)return await pointAction('load',null,e.target.files[0])
+    for(const k of ['speed_rate','height_rate','heading_rate','waypoint_rate','lqg_noise','hinf_margin']){
+      if(raw.scenario&&!(k in raw.scenario))raw.scenario[k]=config.presets[0].settings[k]
+    }
     for(const [key,base] of [['aircraft',config.aircraft],['scenario',config.presets[0].settings]]){
       for(const field of Object.keys(base)){
         const v=raw[key]?.[field]
-        if(field==='mode'?!['scheduled','open'].includes(v):!Number.isFinite(v))throw Error('Invalid setting '+field)
+        if(field==='mode'?!Object.hasOwn(controllers,v):!Number.isFinite(v))throw Error('Invalid setting '+field)
       }
     }
     if(![.5,1].includes(raw.aircraft.thrust_scale))throw Error('Choose a supported thrust law')
@@ -466,7 +540,7 @@ $('file').onchange=async e=>{
     for(const k of Object.keys(config.sensors)){
       if(k==='feedback'?!['ekf','complementary','ideal'].includes(cfg[k]):!Number.isFinite(cfg[k]))throw Error('Check imported sensor setting '+k)
     }
-    setupScenario(raw.scenario,raw.mission);setupAir(raw.aircraft);setupSensors(cfg);invalidateChecks()
+    setupScenario(raw.scenario,raw.mission,raw.tuning?.targets,raw.initial_pid||raw.pid);setupAir(raw.aircraft);setupSensors(cfg);invalidateChecks()
     if(raw.mission)preview()
     else if(active==='Map')render()
     $('preset').selectedIndex=-1
@@ -475,7 +549,7 @@ $('file').onchange=async e=>{
   e.target.value=''
 }
 let timer
-window.onresize=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(result){if(active==='Map')resizeMap();if(active==='Replay')draw();if(active==='Trim')trimView();if(active==='Fusion')fusion()}},100)}
+window.onresize=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(active==='Gain schedule')drawTuning(tuning);if(result){if(active==='Map')resizeMap();if(active==='Replay')draw();if(active==='Trim')trimView();if(active==='Fusion')fusion()}},100)}
 $('solve').disabled=$('run').disabled=$('save').disabled=$('load').disabled=true
 try{
   config=await (await fetch('/api/config')).json()
