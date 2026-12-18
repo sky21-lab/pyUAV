@@ -1,0 +1,36 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 36'%3E%3Cpath fill='%2351dfc5' d='M1 26 23 2l22 24-19-9-3 17-3-17z'/%3E%3C/svg%3E"><title>pyUAV · Flight lab</title><link rel="stylesheet" href="/static/vendor/leaflet/leaflet.css"><link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/map.css">
+<link rel="stylesheet" href="/static/designer.css">
+<script type="importmap">{"imports":{"three":"/static/vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 46 36" width="40" fill="currentColor"><path d="M1 26 23 2l22 24-19-9-3 17-3-17z"/><path d="m6 31 11-9-1 6zM40 31l-11-9 1 6z" opacity=".62"/></svg>pyUAV</div>
+  <div class="model">Aerosonde <span>/</span> 6-DOF</div>
+  <div class="right"><span class="live"><i></i>Local simulation</span>
+  <button id="load">Import</button><input id="file" type="file" accept=".json" hidden>
+  <select id="save" aria-label="Export results"><option value="">Export ↓</option><option value="csv">Telemetry CSV</option><option value="json">Run JSON</option></select></div>
+</header>
+<div id="layout">
+<aside>
+  <nav id="setup"><button class="active" data-page="scenario">Scenario</button><button data-page="aircraft">Airframe</button><button data-page="sensors">Sensors</button></nav>
+  <div id="forms">
+    <section id="scenario"><label class="stack">Scenario preset<select id="preset"></select></label><div id="routeEditor" hidden></div><div id="settings"></div></section>
+    <section hidden id="aircraft"><div class="line"><b>Aircraft properties</b><button id="reset">Reset</button></div><div id="props"></div></section>
+    <section hidden id="sensors"><div class="line"><b>Sensor models</b><button id="resetSensors">Reset</button></div><p>Applies to the next scenario or operating point test.</p><div id="sensorFields"></div></section>
+  </div>
+  <footer><div id="message" role="status">Loading model…</div><div class="launch"><button id="solve">Solve trim</button><button id="run">▶ Run scenario</button></div></footer>
+</aside>
+<div class="printerTitle" hidden id="printerTitle">Bambu Lab A1</div>
+<main>
+<nav id="views" aria-label="Analysis views"></nav>
+<div id="content"><p>Preparing simulation…</p></div>
+</main>
+<section id="workshop" aria-label="STL Designer" hidden></section>
+</div>
+<script src="/static/vendor/leaflet/leaflet.js"></script>
+<script type="module" src="/static/app.js"></script>
+</body></html>

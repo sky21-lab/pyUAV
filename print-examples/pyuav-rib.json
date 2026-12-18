@@ -1,0 +1,12 @@
+{
+  "format": "pyUAV.part.v1",
+  "part": "rib",
+  "dimensions": {
+    "chord": 190,
+    "ratio": 12,
+    "depth": 3,
+    "spar": 10,
+    "station": 30,
+    "edge": 1.2
+  }
+}

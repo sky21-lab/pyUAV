@@ -1,0 +1,9 @@
+{
+  "format": "pyUAV.part.v1",
+  "part": "spacer",
+  "dimensions": {
+    "outer": 9,
+    "bore": 3.4,
+    "height": 12
+  }
+}

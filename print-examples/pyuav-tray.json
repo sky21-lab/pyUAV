@@ -1,0 +1,14 @@
+{
+  "format": "pyUAV.part.v1",
+  "part": "tray",
+  "dimensions": {
+    "length": 90,
+    "width": 55,
+    "base": 3,
+    "inset": 6,
+    "bore": 3.4,
+    "slots": 6,
+    "slot_width": 5,
+    "slot_length": 30
+  }
+}

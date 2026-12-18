@@ -1,0 +1,48 @@
+﻿#routeEditor{font-size:13px;border-top:1px solid var(--border);margin-top:14px;padding-top:12px}
+#routeEditor .field input{width:107px}
+#routeEditor button{font-size:12px;padding:5px 8px}
+.routeRow{display:grid;grid-template-columns:16px 1fr 1fr 24px;align-items:center;gap:6px;margin:6px 0}
+.routeRow input{width:100%;padding:5px 6px!important;font:13px Consolas,monospace;text-align:right}
+.routeRow.cap{font-size:10px;margin-top:12px}
+#appendWP{width:100%;color:var(--accent);margin-bottom:5px}
+.mapTools{margin:14px 0 10px;font-size:13px}
+.mapTools .space{flex:1}
+.mapTools label{display:flex;align-items:center;gap:4px;padding:4px;color:#bed3e4}
+.mapTools input{accent-color:var(--accent)}
+.mapTools [aria-pressed=true]{color:var(--accent);border-color:#3a958a}
+.mapFrame{position:relative;isolation:isolate;border-radius:12px;overflow:hidden;border:1px solid #334956}
+#flightMap{height:clamp(390px,56vh,820px);background:#081721;font-family:inherit}
+#flightMap.planning{cursor:crosshair}
+#flightMap .leaflet-tile-pane img{filter:saturate(.6) brightness(.77)}
+#flightMap .leaflet-control-attribution,#flightMap .leaflet-control-scale-line{color:#d2e7fa;background:#081721e6;text-shadow:none}
+#flightMap .leaflet-control-attribution a{color:#9ed7ff}
+#flightMap .leaflet-control-scale-line{border-color:#90b3cb}
+#flightMap .leaflet-bar a{background:#152638;color:white;border-color:#344760}
+#flightMap .leaflet-bar a:hover{background:#304354}
+#flightMap .leaflet-control-attribution{font-size:11px}
+#flightMap .leaflet-interactive:focus-visible{outline:2px solid white}
+.compass,.mapHud{position:absolute;z-index:500;pointer-events:none;top:14px;color:#eef6ff;background:#0b1625ed;border:1px solid #364a5d;border-radius:8px;display:flex;align-items:center;font-size:12px}
+.compass{right:14px;flex-direction:column;line-height:1.2;font-weight:700;padding:6px 10px}
+.compass span{color:var(--accent);font-size:15px}
+.mapHud{left:50%;transform:translateX(-50%);white-space:nowrap;gap:12px;padding:9px 14px}
+.mapHud b{color:var(--warn)}
+.mapHud span{border-left:1px solid #455363;padding-left:12px}
+.aircraftPin svg{display:block;width:100%;height:100%;filter:drop-shadow(0 1px 5px #000b)}
+.routePin,.homePin{display:grid;place-items:center;background:#142332;color:white;border:2px solid #ffc078;border-radius:50%;font-weight:700;font-size:13px;box-shadow:0 2px 6px #0009}
+.homePin{border-color:#dceeff;border-radius:5px}
+.routePin.reached{border-color:var(--accent);color:var(--accent)}
+.routePin.target{background:#ffc078;color:#0c1a2a;box-shadow:0 0 0 5px #ffbf7840}
+.mapInfo{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;font-size:13px;gap:6px;margin:10px 0;color:#ccdeef;font-variant-numeric:tabular-nums}
+#mapNotice{color:var(--muted);font-size:12px}
+#stops{display:flex;flex-wrap:wrap;gap:8px;margin-top:9px}
+#stops button{display:flex;justify-content:space-between;gap:10px;padding:8px 13px;font-size:13px;font-weight:600}
+#stops span{color:var(--muted);font-weight:400;font-variant-numeric:tabular-nums}
+#stops .reached{color:var(--accent);border-color:#2b7469}
+#stops .target{color:var(--warn);border-color:#906c43}
+#stops button:disabled{cursor:default;opacity:.85}
+@media(max-width:600px){
+ .mapHud{gap:6px;padding:7px 8px;font-size:11px}.mapHud span{padding-left:6px}
+ .mapTools button,.mapTools select{padding:6px 8px;font-size:12px}
+ .mapInfo{font-size:12px}#flightMap{height:405px}
+}
+.gpsReadout{color:#dfacff;font-variant-numeric:tabular-nums;font-size:12px}

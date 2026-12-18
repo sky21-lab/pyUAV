@@ -1,0 +1,14 @@
+{
+  "format": "pyUAV.part.v1",
+  "part": "mount",
+  "dimensions": {
+    "pitch_x": 30.5,
+    "pitch_y": 30.5,
+    "bore": 3.4,
+    "post": 7,
+    "rise": 6,
+    "fix_pitch": 54,
+    "fix_bore": 3.4,
+    "base": 3
+  }
+}

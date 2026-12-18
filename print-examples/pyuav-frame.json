@@ -1,0 +1,10 @@
+{
+  "format": "pyUAV.part.v1",
+  "part": "frame",
+  "dimensions": {
+    "width": 95,
+    "height": 125,
+    "rim": 6,
+    "depth": 4
+  }
+}
