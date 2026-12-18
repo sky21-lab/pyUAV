@@ -4,9 +4,7 @@ pyUAV is a Python dashboard for modeling, controlling, and simulating fixed-wing
 
 Open [the operator dashboard](http://127.0.0.1:8050) on this computer. The local Flask server binds only to loopback. Simulations run locally and no hardware is connected.
 
-
-[![Watch the video]()](https://github.com/sky21-lab/pyUAV/blob/main/video/WPNvideo.mp4)
-
+[Watch the waypoint navigation demo (MP4)](video/WPNvideo.mp4)
 
 ## Start or restart
 
@@ -67,7 +65,7 @@ print(part.info)
 3. Choose **Fly route**. After computation the simulation replays at 5×. The aircraft symbol follows the nonlinear plant position and yaw. Amber dashes show the plan, teal shows the flown track and blue dots show the rest of the recorded flight. The active target shows range to its center. Arrival buttons jump to the first replay sample at or after capture. **Follow UAV** keeps the aircraft centered. Dragging the map or choosing **Fit route** releases follow mode. **GPS fix** adds a violet ring, horizontal offset and age for the held simulated receiver position.
 4. Scrub or change playback speed. Map, Replay and Fusion share the sample cursor. **Validation** counts unreached waypoints. **Export → Run JSON** stores the last simulation including mission settings and arrival times. Import a run to edit and fly its route again.
 
-**Local grid** works offline. Choosing **OpenStreetMap · online** sends visible map tile requests to OpenStreetMap in the browser, which reveals the viewed area. The choice lasts for the page session. On a tile error the map switches to the offline grid. [Leaflet 1.9.4](https://leafletjs.com/) is served from `static/vendor/leaflet` with its license. Street map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Use the [tile service](https://operations.osmfoundation.org/policies/tiles/) for interactive viewing only. See [example flight](waypoint-street.png).
+**Local grid** works offline. Choosing **OpenStreetMap · online** sends visible map tile requests to OpenStreetMap in the browser, which reveals the viewed area. The choice lasts for the page session. On a tile error the map switches to the offline grid. [Leaflet 1.9.4](https://leafletjs.com/) is served from `static/vendor/leaflet` with its license. Street map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Use the [tile service](https://operations.osmfoundation.org/policies/tiles/) for interactive viewing only. [Watch an example flight (MP4)](video/WPNvideo.mp4).
 
 `fixedwing/navigation.py` guides the scheduled LQR using simulated north and east position. The heading command follows the bearing to the next waypoint with a 10°/s slew limit. Speed and altitude commands stay constant. Capture occurs on entering the horizontal radius at a 100 Hz tick. The aircraft holds the last heading after the final capture. Short legs or sharp turns may prevent capture. This horizontal guidance model omits turn anticipation, obstacle checks, terrain and airspace data. The map uses a short-range approximation from the WGS84 radii of curvature at home. GPS is a diagnostic overlay for position, while GPS velocity still aids attitude estimation.
 
